@@ -67,3 +67,4 @@ Icon
 # Provisioning profiles
 *.mobileprovision
 *.provisionprofile
+.claude/settings.local.json
