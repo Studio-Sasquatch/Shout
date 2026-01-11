@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import AppKit
 
 @main
 struct ShoutApp: App {
@@ -18,6 +19,20 @@ struct ShoutApp: App {
     /// Global hotkey monitor for right Command key
     @State private var keyMonitor = GlobalKeyMonitor()
 
+    /// Audio capture manager
+    @State private var audioManager = AudioManager()
+
+    /// Transcription manager (macOS 26+)
+    @State private var transcriptionManager: TranscriptionManager? = {
+        if #available(macOS 26.0, *) {
+            return TranscriptionManager(locale: Locale(identifier: "en_US"))
+        }
+        return nil
+    }()
+
+    /// Text inserter for pasting transcriptions into focused apps
+    @State private var textInserter = TextInserter()
+
     /// Whether to show the onboarding window
     @State private var showOnboarding = false
 
@@ -28,7 +43,7 @@ struct ShoutApp: App {
                 .environment(appState)
                 .environment(permissionManager)
                 .onAppear {
-                    setupKeyMonitorIfNeeded()
+                    setupIfNeeded()
                 }
         } label: {
             Label("Shout", systemImage: appState.isRecording ? "mic.fill" : "mic")
@@ -41,7 +56,7 @@ struct ShoutApp: App {
                 .environment(permissionManager)
                 .onChange(of: permissionManager.allPermissionsGranted) { _, granted in
                     if granted {
-                        setupKeyMonitorIfNeeded()
+                        setupIfNeeded()
                     }
                 }
         }
@@ -50,22 +65,136 @@ struct ShoutApp: App {
         .defaultPosition(.center)
     }
 
-    /// Set up the global key monitor once permissions are granted
-    private func setupKeyMonitorIfNeeded() {
-        // Only start if permissions are granted and not already monitoring
-        guard permissionManager.allPermissionsGranted, !keyMonitor.isMonitoring else { return }
+    /// Set up all managers once permissions are granted
+    private func setupIfNeeded() {
+        // Only proceed if permissions are granted
+        guard permissionManager.allPermissionsGranted else { return }
 
-        // Set up callbacks
-        keyMonitor.onKeyDown = { [appState] in
-            appState.isRecording = true
-            appState.statusMessage = "Listening..."
-            print("Right Command pressed - started recording")
+        // Set up transcription manager
+        if #available(macOS 26.0, *) {
+            setupTranscriptionManager()
         }
 
-        keyMonitor.onKeyUp = { [appState] in
+        // Set up key monitor (only if not already monitoring)
+        setupKeyMonitorIfNeeded()
+    }
+
+    /// Prepare the transcription manager
+    @available(macOS 26.0, *)
+    private func setupTranscriptionManager() {
+        guard let transcriptionManager = transcriptionManager,
+              !transcriptionManager.isPrepared else { return }
+
+        // Set up transcription callbacks first
+        transcriptionManager.onTranscription = { [appState] text, isFinal in
+            appState.transcription = text
+            if isFinal {
+                appState.finalTranscription = text
+                print("Final transcription: \(text)")
+            }
+        }
+
+        transcriptionManager.onError = { [appState] error in
+            appState.errorMessage = error.localizedDescription
+            print("Transcription error: \(error)")
+        }
+
+        Task {
+            do {
+                appState.statusMessage = "Preparing speech recognition..."
+                try await transcriptionManager.prepare()
+                appState.isTranscriptionReady = true
+                appState.statusMessage = "Hold Right ⌘ to speak"
+                print("Transcription manager ready")
+            } catch {
+                appState.errorMessage = "Failed to prepare speech recognition: \(error.localizedDescription)"
+                appState.statusMessage = "Speech recognition unavailable"
+                print("Failed to prepare transcription: \(error)")
+            }
+        }
+    }
+
+    /// Set up the global key monitor
+    private func setupKeyMonitorIfNeeded() {
+        guard !keyMonitor.isMonitoring else { return }
+
+        // Set up audio buffer callback to feed transcription
+        audioManager.onAudioBuffer = { [transcriptionManager] buffer in
+            if #available(macOS 26.0, *) {
+                transcriptionManager?.processAudioBuffer(buffer)
+            }
+        }
+
+        // Set up key callbacks
+        keyMonitor.onKeyDown = { [appState, audioManager, transcriptionManager] in
+            appState.isRecording = true
+            appState.clearTranscription()
+            appState.statusMessage = "Listening..."
+            print("Right Command pressed - starting recording")
+
+            // Start transcription first
+            if #available(macOS 26.0, *) {
+                Task {
+                    do {
+                        try await transcriptionManager?.startTranscription()
+                    } catch {
+                        print("Failed to start transcription: \(error)")
+                        appState.errorMessage = error.localizedDescription
+                    }
+                }
+            }
+
+            // Start audio capture
+            do {
+                try audioManager.startCapture()
+            } catch {
+                print("Failed to start audio capture: \(error)")
+                appState.statusMessage = "Error: \(error.localizedDescription)"
+            }
+        }
+
+        keyMonitor.onKeyUp = { [appState, audioManager, transcriptionManager, textInserter] in
             appState.isRecording = false
-            appState.statusMessage = "Hold Right ⌘ to speak"
-            print("Right Command released - stopped recording")
+            print("Right Command released - stopping recording")
+
+            // Stop audio capture first
+            audioManager.stopCapture()
+
+            // Stop transcription and insert text
+            if #available(macOS 26.0, *) {
+                Task {
+                    await transcriptionManager?.stopTranscription()
+
+                    // Update status and insert text if we have a transcription
+                    if appState.finalTranscription.isEmpty {
+                        appState.statusMessage = "No speech detected"
+                    } else if appState.autoInsertEnabled {
+                        // Insert the transcribed text into the focused app
+                        appState.statusMessage = "Inserting text..."
+                        let success = await textInserter.insert(appState.finalTranscription)
+
+                        if success {
+                            appState.statusMessage = "Text inserted"
+                        } else {
+                            appState.statusMessage = "Failed to insert text"
+                        }
+
+                        // Reset status after a short delay
+                        try? await Task.sleep(for: .seconds(1.5))
+                        appState.statusMessage = "Hold Right ⌘ to speak"
+                    } else {
+                        // Auto-insert disabled, just copy to clipboard
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(appState.finalTranscription, forType: .string)
+                        appState.statusMessage = "Copied to clipboard"
+
+                        try? await Task.sleep(for: .seconds(1.5))
+                        appState.statusMessage = "Hold Right ⌘ to speak"
+                    }
+                }
+            } else {
+                appState.statusMessage = "Hold Right ⌘ to speak"
+            }
         }
 
         // Start monitoring

@@ -35,7 +35,7 @@ struct MenuBarContentView: View {
             .foregroundStyle(.secondary)
         }
         .padding()
-        .frame(width: 280)
+        .frame(width: 300)
         .onAppear {
             permissions.checkAllPermissions()
 
@@ -53,21 +53,104 @@ struct MenuBarContentView: View {
             // Status indicator row
             HStack {
                 Circle()
-                    .fill(appState.isRecording ? .red : .green)
+                    .fill(statusColor)
                     .frame(width: 10, height: 10)
 
-                Text(appState.isRecording ? "Recording..." : "Ready")
+                Text(statusText)
                     .font(.headline)
 
                 Spacer()
+
+                if appState.isRecording {
+                    // Pulsing indicator while recording
+                    Image(systemName: "waveform")
+                        .foregroundStyle(.red)
+                        .symbolEffect(.pulse, isActive: true)
+                }
             }
 
-            // Transcription or help text
-            Text(appState.transcription.isEmpty ? appState.statusMessage : appState.transcription)
-                .font(.body)
+            // Error message if present
+            if let error = appState.errorMessage {
+                Text(error)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
+
+            // Transcription text area
+            Group {
+                if appState.isRecording && !appState.transcription.isEmpty {
+                    // Show live transcription while recording
+                    Text(appState.transcription)
+                        .font(.body)
+                } else if !appState.finalTranscription.isEmpty {
+                    // Show final transcription after recording
+                    Text(appState.finalTranscription)
+                        .font(.body)
+                        .foregroundStyle(.primary)
+                } else {
+                    // Show status message
+                    Text(appState.statusMessage)
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .lineLimit(8)
+
+            // Copy button if there's a final transcription
+            if !appState.finalTranscription.isEmpty && !appState.isRecording {
+                HStack {
+                    Button("Copy") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(appState.finalTranscription, forType: .string)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+
+                    Button("Clear") {
+                        appState.clearTranscription()
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .controlSize(.small)
+                }
+            }
+
+            Divider()
+
+            // Auto-insert toggle
+            @Bindable var state = appState
+            Toggle("Auto-insert into apps", isOn: $state.autoInsertEnabled)
+                .toggleStyle(.switch)
+                .controlSize(.small)
+
+            Text(appState.autoInsertEnabled
+                ? "Text will be typed into the focused app"
+                : "Text will be copied to clipboard")
+                .font(.caption)
                 .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .lineLimit(5)
+        }
+    }
+
+    private var statusColor: Color {
+        if appState.errorMessage != nil {
+            return .orange
+        } else if appState.isRecording {
+            return .red
+        } else if appState.isTranscriptionReady {
+            return .green
+        } else {
+            return .yellow
+        }
+    }
+
+    private var statusText: String {
+        if appState.isRecording {
+            return "Recording..."
+        } else if !appState.isTranscriptionReady {
+            return "Preparing..."
+        } else {
+            return "Ready"
         }
     }
 

@@ -53,9 +53,21 @@ Key implementation details:
 - **Non-sandboxed**: Required for Accessibility API text insertion (`com.apple.security.app-sandbox = false`)
 - **Distribution**: Direct/notarized only (not Mac App Store compatible due to Accessibility requirements)
 
-## Planned Components (Not Yet Implemented)
+## Implemented Components
 
-- `GlobalKeyMonitor`: CGEventTap for right Command key detection (keycode 0x36)
-- `AudioManager`: AVAudioEngine microphone capture
-- `TranscriptionManager`: SpeechAnalyzer/SpeechTranscriber integration
-- `TextInsertionService`: CGEvent keystroke simulation or clipboard paste
+- **`GlobalKeyMonitor`**: CGEventTap for right Command key detection (keycode 0x36). Uses `.listenOnly` event tap.
+- **`AudioManager`**: AVAudioEngine microphone capture. Delivers audio buffers via callback.
+- **`TranscriptionManager`** (macOS 26+): SpeechAnalyzer/SpeechTranscriber integration. Creates fresh instances per recording session to avoid "locked worker" crash.
+- **`TextInserter`**: Inserts transcribed text into focused apps. Uses clipboard + Cmd+V approach for reliability. Optionally restores clipboard after insertion.
+
+### TranscriptionManager Notes
+
+The SpeechTranscriber and SpeechAnalyzer instances get "locked" after use and cannot be reused. The manager creates fresh instances for each recording session in `startTranscription()`. The `isPrepared` flag tracks whether the language model has been downloaded (one-time setup), separate from the per-session instances.
+
+### TextInserter Notes
+
+Two insertion methods available:
+1. `insert(_:)` - Clipboard + Cmd+V paste (default, most reliable)
+2. `insertViaKeyEvents(_:)` - Character-by-character typing (slower, doesn't touch clipboard)
+
+The clipboard method saves/restores clipboard contents to preserve user's clipboard.
