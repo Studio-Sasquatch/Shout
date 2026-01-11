@@ -29,9 +29,6 @@ class AppState {
     /// Error message if something goes wrong
     var errorMessage: String?
 
-    /// Whether to automatically insert text into focused app
-    var autoInsertEnabled = true
-
     /// Clear the current transcription
     func clearTranscription() {
         transcription = ""

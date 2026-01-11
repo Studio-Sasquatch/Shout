@@ -36,9 +36,10 @@ tccutil reset All com.yourteam.Shout
 
 ### State Management
 - `AppState` (@Observable): Recording state, transcription text, status messages
+- `Settings` (@Observable): Persisted user preferences (UserDefaults), includes launch at login via SMAppService
 - `PermissionManager` (@Observable, @MainActor): Permission states and request flows
 
-Both are injected into views via SwiftUI's `.environment()` modifier from `ShoutApp`.
+All are injected into views via SwiftUI's `.environment()` modifier from `ShoutApp`.
 
 ### Permission System
 Four permissions required in order: Microphone → Speech Recognition → Input Monitoring → Accessibility
@@ -59,6 +60,8 @@ Key implementation details:
 - **`AudioManager`**: AVAudioEngine microphone capture. Delivers audio buffers via callback.
 - **`TranscriptionManager`** (macOS 26+): SpeechAnalyzer/SpeechTranscriber integration. Creates fresh instances per recording session to avoid "locked worker" crash.
 - **`TextInserter`**: Inserts transcribed text into focused apps. Uses clipboard + Cmd+V approach for reliability. Optionally restores clipboard after insertion.
+- **`Settings`**: Persisted user preferences using UserDefaults. Includes auto-insert, sound feedback, append newline, and launch at login options.
+- **`SoundManager`**: Plays system sounds for audio feedback (start/stop recording, success/error).
 
 ### TranscriptionManager Notes
 

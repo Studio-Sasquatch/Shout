@@ -13,6 +13,9 @@ struct ShoutApp: App {
     /// Shared app state
     @State private var appState = AppState()
 
+    /// User settings (persisted)
+    @State private var settings = Settings()
+
     /// Permission manager for checking/requesting permissions
     @State private var permissionManager = PermissionManager()
 
@@ -21,6 +24,9 @@ struct ShoutApp: App {
 
     /// Audio capture manager
     @State private var audioManager = AudioManager()
+
+    /// Sound feedback manager
+    @State private var soundManager = SoundManager()
 
     /// Transcription manager (macOS 26+)
     @State private var transcriptionManager: TranscriptionManager? = {
@@ -41,8 +47,10 @@ struct ShoutApp: App {
         MenuBarExtra {
             MenuBarContentView(showOnboarding: $showOnboarding)
                 .environment(appState)
+                .environment(settings)
                 .environment(permissionManager)
                 .onAppear {
+                    settings.syncLaunchAtLogin()
                     setupIfNeeded()
                 }
         } label: {
@@ -139,11 +147,16 @@ struct ShoutApp: App {
         }
 
         // Set up key callbacks
-        keyMonitor.onKeyDown = { [appState, audioManager, transcriptionManager] in
+        keyMonitor.onKeyDown = { [appState, settings, soundManager, audioManager, transcriptionManager] in
             appState.isRecording = true
             appState.clearTranscription()
             appState.statusMessage = "Listening..."
             print("Right Command pressed - starting recording")
+
+            // Play start sound
+            if settings.playSounds {
+                soundManager.playStartSound()
+            }
 
             // Start transcription first
             if #available(macOS 26.0, *) {
@@ -166,9 +179,14 @@ struct ShoutApp: App {
             }
         }
 
-        keyMonitor.onKeyUp = { [appState, audioManager, transcriptionManager, textInserter] in
+        keyMonitor.onKeyUp = { [appState, settings, soundManager, audioManager, transcriptionManager, textInserter] in
             appState.isRecording = false
             print("Right Command released - stopping recording")
+
+            // Play stop sound
+            if settings.playSounds {
+                soundManager.playStopSound()
+            }
 
             // Stop audio capture first
             audioManager.stopCapture()
@@ -181,15 +199,27 @@ struct ShoutApp: App {
                     // Update status and insert text if we have a transcription
                     if appState.finalTranscription.isEmpty {
                         appState.statusMessage = "No speech detected"
-                    } else if appState.autoInsertEnabled {
+                    } else if settings.autoInsert {
+                        // Append newline if enabled
+                        var textToInsert = appState.finalTranscription
+                        if settings.appendNewline {
+                            textToInsert += "\n"
+                        }
+
                         // Insert the transcribed text into the focused app
                         appState.statusMessage = "Inserting text..."
-                        let success = await textInserter.insert(appState.finalTranscription)
+                        let success = await textInserter.insert(textToInsert)
 
                         if success {
                             appState.statusMessage = "Text inserted"
+                            if settings.playSounds {
+                                soundManager.playSuccessSound()
+                            }
                         } else {
                             appState.statusMessage = "Failed to insert text"
+                            if settings.playSounds {
+                                soundManager.playErrorSound()
+                            }
                         }
 
                         // Reset status after a short delay

@@ -10,10 +10,13 @@ import SwiftUI
 /// The content shown when clicking the menu bar icon.
 struct MenuBarContentView: View {
     @Environment(AppState.self) private var appState
+    @Environment(Settings.self) private var settings
     @Environment(PermissionManager.self) private var permissions
     @Environment(\.openWindow) private var openWindow
 
     @Binding var showOnboarding: Bool
+
+    @State private var showSettings = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -118,17 +121,66 @@ struct MenuBarContentView: View {
 
             Divider()
 
-            // Auto-insert toggle
-            @Bindable var state = appState
-            Toggle("Auto-insert into apps", isOn: $state.autoInsertEnabled)
-                .toggleStyle(.switch)
-                .controlSize(.small)
+            // Settings section
+            settingsSection
+        }
+    }
 
-            Text(appState.autoInsertEnabled
-                ? "Text will be typed into the focused app"
-                : "Text will be copied to clipboard")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+    // MARK: - Settings Section
+
+    private var settingsSection: some View {
+        @Bindable var bindableSettings = settings
+
+        return VStack(alignment: .leading, spacing: 8) {
+            // Settings header with disclosure
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    showSettings.toggle()
+                }
+            } label: {
+                HStack {
+                    Image(systemName: "gear")
+                    Text("Settings")
+                    Spacer()
+                    Image(systemName: showSettings ? "chevron.up" : "chevron.down")
+                        .font(.caption)
+                }
+                .foregroundStyle(.primary)
+            }
+            .buttonStyle(.plain)
+
+            if showSettings {
+                VStack(alignment: .leading, spacing: 10) {
+                    // Auto-insert toggle
+                    Toggle("Auto-insert into apps", isOn: $bindableSettings.autoInsert)
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+
+                    Text(settings.autoInsert
+                        ? "Text will be typed into the focused app"
+                        : "Text will be copied to clipboard")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+
+                    Divider()
+
+                    // Append newline toggle
+                    Toggle("Add newline after text", isOn: $bindableSettings.appendNewline)
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+
+                    // Sound feedback toggle
+                    Toggle("Play sounds", isOn: $bindableSettings.playSounds)
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+
+                    // Launch at login toggle
+                    Toggle("Launch at login", isOn: $bindableSettings.launchAtLogin)
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                }
+                .padding(.leading, 4)
+            }
         }
     }
 
@@ -185,5 +237,6 @@ struct MenuBarContentView: View {
 #Preview {
     MenuBarContentView(showOnboarding: .constant(false))
         .environment(AppState())
+        .environment(Settings())
         .environment(PermissionManager())
 }
