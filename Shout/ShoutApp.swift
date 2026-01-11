@@ -87,10 +87,23 @@ struct ShoutApp: App {
 
         // Set up transcription callbacks first
         transcriptionManager.onTranscription = { [appState] text, isFinal in
-            appState.transcription = text
             if isFinal {
-                appState.finalTranscription = text
-                print("Final transcription: \(text)")
+                // Append to accumulated transcription (each sentence comes as separate final result)
+                if appState.finalTranscription.isEmpty {
+                    appState.finalTranscription = text
+                } else {
+                    appState.finalTranscription += " " + text
+                }
+                // Update live view to show all accumulated text
+                appState.transcription = appState.finalTranscription
+                print("Final transcription segment: \(text)")
+            } else {
+                // Show accumulated final text + current in-progress segment
+                if appState.finalTranscription.isEmpty {
+                    appState.transcription = text
+                } else {
+                    appState.transcription = appState.finalTranscription + " " + text
+                }
             }
         }
 
