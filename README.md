@@ -53,6 +53,45 @@ All permissions must be granted for full functionality. The app will guide you t
 - **On-device transcription** - All speech processing happens locally using Apple's SpeechAnalyzer
 - **Non-sandboxed** - Required for Accessibility API access (text insertion)
 
+## Technology
+
+Shout is built on Apple's latest on-device AI capabilities, embodying the principles of [Resonant Computing](https://resonantcomputing.org/) — software that works *with* you, locally, privately, and without requiring cloud connectivity.
+
+### Speech Recognition: SpeechAnalyzer (macOS 26+)
+
+Apple's new `SpeechAnalyzer` API provides state-of-the-art speech-to-text that runs entirely on-device. Your voice never leaves your Mac.
+
+### Filler Word Cleanup: Foundation Models
+
+When enabled, Shout uses Apple's on-device ~3B parameter language model (the same one powering Apple Intelligence) to intelligently clean up transcriptions — removing filler words like "um", "uh", "like", "you know" while preserving meaning.
+
+Unlike simple regex filters, the model understands context: it knows "I like pizza" should keep "like", but "I was like, um, thinking" should remove it.
+
+### Privacy-First Design
+
+| Feature | Cloud-based alternatives | Shout |
+|---------|-------------------------|-------|
+| Speech processing | Sent to servers | On-device only |
+| AI cleanup | Requires API calls | On-device only |
+| Internet required | Yes | No |
+| Data retention | Varies by provider | None — your data stays yours |
+| Cost | Per-API-call pricing | Free (uses your hardware) |
+
+### Trade-offs
+
+**Pros:**
+- Complete privacy — nothing leaves your device
+- Works offline
+- No API costs or rate limits
+- Low latency (no network round-trip)
+- No account or subscription required
+
+**Cons:**
+- Requires macOS 26+ and Apple Silicon (or supported Intel Mac)
+- Filler cleanup requires Apple Intelligence to be enabled
+- Model quality depends on Apple's on-device models (can't swap in GPT-4, Claude, etc.)
+- First transcription may be slower while the model loads
+
 ## Distribution
 
 This app is designed for direct distribution (notarized) rather than the Mac App Store, due to the Accessibility API requirements.
