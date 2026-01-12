@@ -18,6 +18,7 @@ class Settings {
         static let playSounds = "playSounds"
         static let appendNewline = "appendNewline"
         static let launchAtLogin = "launchAtLogin"
+        static let cleanupFillerWords = "cleanupFillerWords"
     }
 
     // MARK: - Settings Properties
@@ -45,6 +46,11 @@ class Settings {
         }
     }
 
+    /// Whether to clean up filler words using Apple Intelligence
+    var cleanupFillerWords: Bool {
+        didSet { UserDefaults.standard.set(cleanupFillerWords, forKey: Keys.cleanupFillerWords) }
+    }
+
     // MARK: - Initialization
 
     init() {
@@ -56,13 +62,15 @@ class Settings {
             Keys.autoInsert: true,
             Keys.playSounds: true,
             Keys.appendNewline: false,
-            Keys.launchAtLogin: false
+            Keys.launchAtLogin: false,
+            Keys.cleanupFillerWords: true
         ])
 
         self.autoInsert = defaults.bool(forKey: Keys.autoInsert)
         self.playSounds = defaults.bool(forKey: Keys.playSounds)
         self.appendNewline = defaults.bool(forKey: Keys.appendNewline)
         self.launchAtLogin = defaults.bool(forKey: Keys.launchAtLogin)
+        self.cleanupFillerWords = defaults.bool(forKey: Keys.cleanupFillerWords)
     }
 
     // MARK: - Launch at Login

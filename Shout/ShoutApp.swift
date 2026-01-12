@@ -39,6 +39,14 @@ struct ShoutApp: App {
     /// Text inserter for pasting transcriptions into focused apps
     @State private var textInserter = TextInserter()
 
+    /// Transcription cleaner using Foundation Models (macOS 26+)
+    @State private var transcriptionCleaner: TranscriptionCleaner? = {
+        if #available(macOS 26.0, *) {
+            return TranscriptionCleaner()
+        }
+        return nil
+    }()
+
     /// Whether to show the onboarding window
     @State private var showOnboarding = false
 
@@ -179,7 +187,7 @@ struct ShoutApp: App {
             }
         }
 
-        keyMonitor.onKeyUp = { [appState, settings, soundManager, audioManager, transcriptionManager, textInserter] in
+        keyMonitor.onKeyUp = { [appState, settings, soundManager, audioManager, transcriptionManager, textInserter, transcriptionCleaner] in
             appState.isRecording = false
             print("Right Command released - stopping recording")
 
@@ -200,8 +208,23 @@ struct ShoutApp: App {
                     if appState.finalTranscription.isEmpty {
                         appState.statusMessage = "No speech detected"
                     } else if settings.autoInsert {
-                        // Append newline if enabled
+                        // Clean up filler words if enabled
                         var textToInsert = appState.finalTranscription
+                        if settings.cleanupFillerWords,
+                           let cleaner = transcriptionCleaner,
+                           cleaner.isAvailable {
+                            appState.statusMessage = "Cleaning up..."
+                            do {
+                                textToInsert = try await cleaner.clean(textToInsert)
+                                appState.transcription = textToInsert
+                                print("Cleaned transcription: \(textToInsert)")
+                            } catch {
+                                print("Failed to clean transcription: \(error)")
+                                // Continue with original text
+                            }
+                        }
+
+                        // Append newline if enabled
                         if settings.appendNewline {
                             textToInsert += "\n"
                         }
@@ -227,8 +250,23 @@ struct ShoutApp: App {
                         appState.statusMessage = "Hold Right ⌘ to speak"
                     } else {
                         // Auto-insert disabled, just copy to clipboard
+                        var textToCopy = appState.finalTranscription
+
+                        // Clean up filler words if enabled
+                        if settings.cleanupFillerWords,
+                           let cleaner = transcriptionCleaner,
+                           cleaner.isAvailable {
+                            appState.statusMessage = "Cleaning up..."
+                            do {
+                                textToCopy = try await cleaner.clean(textToCopy)
+                                appState.transcription = textToCopy
+                            } catch {
+                                print("Failed to clean transcription: \(error)")
+                            }
+                        }
+
                         NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(appState.finalTranscription, forType: .string)
+                        NSPasteboard.general.setString(textToCopy, forType: .string)
                         appState.statusMessage = "Copied to clipboard"
 
                         try? await Task.sleep(for: .seconds(1.5))

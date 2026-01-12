@@ -169,6 +169,17 @@ struct MenuBarContentView: View {
                         .toggleStyle(.switch)
                         .controlSize(.small)
 
+                    // Cleanup filler words toggle
+                    Toggle("Clean up filler words", isOn: $bindableSettings.cleanupFillerWords)
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+
+                    Text("Uses Apple Intelligence to remove \"um\", \"uh\", etc.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+
+                    Divider()
+
                     // Sound feedback toggle
                     Toggle("Play sounds", isOn: $bindableSettings.playSounds)
                         .toggleStyle(.switch)
